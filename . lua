@@ -2,71 +2,138 @@ local player = game.Players.LocalPlayer
 local UserInputService = game:GetService("UserInputService")
 
 local screenGui = Instance.new("ScreenGui", player.PlayerGui)
-screenGui.Name = "SpecterDetector"
+screenGui.Name = "Specter2Detector"
 
--- Кнопка
-local infoButton = Instance.new("TextButton", screenGui)
-infoButton.Size = UDim2.new(0, 200, 0, 50)
-infoButton.Position = UDim2.new(0.5, -100, 0.05, 0)
-infoButton.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
-infoButton.TextColor3 = Color3.new(1, 0, 0)
-infoButton.Text = "👻 Узнать призрака"
-infoButton.TextScaled = true
-infoButton.Font = Enum.Font.GothamBold
-infoButton.BorderSizePixel = 0
+-- Заголовок
+local title = Instance.new("TextLabel", screenGui)
+title.Size = UDim2.new(0, 220, 0, 30)
+title.Position = UDim2.new(0.5, -110, 0.05, 0)
+title.BackgroundTransparency = 1
+title.Text = "👻 SPECTER 2 DETECTOR"
+title.TextColor3 = Color3.new(1, 0.2, 0.2)
+title.Font = Enum.Font.GothamBold
+title.TextScaled = true
 
-local corner = Instance.new("UICorner", infoButton)
+-- Кнопка сканирования
+local scanButton = Instance.new("TextButton", screenGui)
+scanButton.Size = UDim2.new(0, 160, 0, 45)
+scanButton.Position = UDim2.new(0.5, -80, 0.1, 0)
+scanButton.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+scanButton.TextColor3 = Color3.new(1, 0, 0)
+scanButton.Text = "🔍 СКАНИРОВАТЬ"
+scanButton.TextScaled = true
+scanButton.Font = Enum.Font.GothamBold
+scanButton.BorderSizePixel = 0
+
+local corner = Instance.new("UICorner", scanButton)
 corner.CornerRadius = UDim.new(0, 10)
 
--- Функция получения инфы
-local function getGhostInfo()
-    -- Specter хранит инфу тут
-    local ghostFolder = game.ReplicatedStorage:FindFirstChild("GhostInfo")
+-- Результат
+local resultLabel = Instance.new("TextLabel", screenGui)
+resultLabel.Size = UDim2.new(0, 240, 0, 55)
+resultLabel.Position = UDim2.new(0.5, -120, 0.17, 0)
+resultLabel.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+resultLabel.TextColor3 = Color3.new(1, 0, 0)
+resultLabel.Text = ""
+resultLabel.TextScaled = true
+resultLabel.Font = Enum.Font.GothamBold
+resultLabel.BorderSizePixel = 0
+
+local corner2 = Instance.new("UICorner", resultLabel)
+corner2.CornerRadius = UDim.new(0, 10)
+
+-- Функция поиска в Specter 2
+local function findGhost()
+    -- В Specter 2 призрак обычно в этих местах:
+    local places = {
+        game.ReplicatedStorage:FindFirstChild("CurrentGhost"),
+        game.ReplicatedStorage:FindFirstChild("Ghost"),
+        game.ReplicatedStorage:FindFirstChild("GhostData"),
+        game.ReplicatedStorage:FindFirstChild("GameData"),
+        game.Workspace:FindFirstChild("GhostInfo"),
+    }
     
-    if ghostFolder then
-        local ghostName = ghostFolder:FindFirstChild("GhostName")
-        local ghostType = ghostFolder:FindFirstChild("GhostType")
-        
-        if ghostName and ghostName.Value then
-            return "👻 " .. tostring(ghostName.Value)
-        elseif ghostType and ghostType.Value then
-            return "👻 " .. tostring(ghostType.Value)
+    for _, place in pairs(places) do
+        if place then
+            -- Ищем Value внутри
+            if place:IsA("StringValue") or place:IsA("IntValue") then
+                return tostring(place.Value)
+            end
+            
+            -- Ищем дочерние Value
+            for _, child in pairs(place:GetChildren()) do
+                if child:IsA("StringValue") then
+                    return tostring(child.Value)
+                end
+            end
+            
+            -- Ищем дочерние папки
+            for _, child in pairs(place:GetDescendants()) do
+                if child:IsA("StringValue") and (child.Name:lower():find("name") or child.Name:lower():find("type") or child.Name:lower():find("ghost")) then
+                    return tostring(child.Value)
+                end
+            end
         end
     end
     
-    -- Запасной поиск
+    -- Поиск по всем ModuleScript
     for _, obj in pairs(game.ReplicatedStorage:GetDescendants()) do
-        if obj:IsA("StringValue") and (obj.Name:lower():find("ghost") or obj.Name:lower():find("type")) then
-            return "👻 " .. tostring(obj.Value)
+        if obj:IsA("ModuleScript") and obj.Name:lower():find("ghost") then
+            return "Найден модуль: " .. obj.Name
         end
     end
     
-    return "❌ Не найдено"
+    return "Не найдено"
 end
 
-infoButton.MouseButton1Click:Connect(function()
-    infoButton.Text = getGhostInfo()
+scanButton.MouseButton1Click:Connect(function()
+    resultLabel.Text = "⏳ Поиск..."
     
-    task.wait(3)
-    infoButton.Text = "👻 Узнать призрака"
+    task.wait(0.2)
+    
+    local ghost = findGhost()
+    
+    if ghost ~= "Не найдено" then
+        resultLabel.Text = "👻 НАЙДЕНО: " .. ghost
+    else
+        -- Ищем вообще всё
+        local allValues = {}
+        for _, obj in pairs(game:GetDescendants()) do
+            if obj:IsA("StringValue") then
+                local path = obj:GetFullName():lower()
+                if path:find("ghost") or path:find("spect") or path:find("type") then
+                    table.insert(allValues, obj.Value)
+                end
+            end
+        end
+        
+        if #allValues > 0 then
+            resultLabel.Text = "👻 " .. tostring(allValues[1])
+        else
+            resultLabel.Text = "❌ Призрак не найден"
+        end
+    end
+    
+    task.wait(5)
+    resultLabel.Text = ""
 end)
 
--- Перетаскивание
+-- Перетаскивание кнопки
 local dragging = false
 local dragStart, startPos
 
-infoButton.InputBegan:Connect(function(input)
+scanButton.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
         dragStart = input.Position
-        startPos = infoButton.Position
+        startPos = scanButton.Position
     end
 end)
 
-infoButton.InputChanged:Connect(function(input)
+UserInputService.InputChanged:Connect(function(input)
     if dragging and input.UserInputType == Enum.UserInputType.Touch then
         local delta = input.Position - dragStart
-        infoButton.Position = UDim2.new(
+        scanButton.Position = UDim2.new(
             startPos.X.Scale, startPos.X.Offset + delta.X,
             startPos.Y.Scale, startPos.Y.Offset + delta.Y
         )
