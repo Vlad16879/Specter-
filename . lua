@@ -1,0 +1,80 @@
+local player = game.Players.LocalPlayer
+local UserInputService = game:GetService("UserInputService")
+
+local screenGui = Instance.new("ScreenGui", player.PlayerGui)
+screenGui.Name = "SpecterDetector"
+
+-- Кнопка
+local infoButton = Instance.new("TextButton", screenGui)
+infoButton.Size = UDim2.new(0, 200, 0, 50)
+infoButton.Position = UDim2.new(0.5, -100, 0.05, 0)
+infoButton.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+infoButton.TextColor3 = Color3.new(1, 0, 0)
+infoButton.Text = "👻 Узнать призрака"
+infoButton.TextScaled = true
+infoButton.Font = Enum.Font.GothamBold
+infoButton.BorderSizePixel = 0
+
+local corner = Instance.new("UICorner", infoButton)
+corner.CornerRadius = UDim.new(0, 10)
+
+-- Функция получения инфы
+local function getGhostInfo()
+    -- Specter хранит инфу тут
+    local ghostFolder = game.ReplicatedStorage:FindFirstChild("GhostInfo")
+    
+    if ghostFolder then
+        local ghostName = ghostFolder:FindFirstChild("GhostName")
+        local ghostType = ghostFolder:FindFirstChild("GhostType")
+        
+        if ghostName and ghostName.Value then
+            return "👻 " .. tostring(ghostName.Value)
+        elseif ghostType and ghostType.Value then
+            return "👻 " .. tostring(ghostType.Value)
+        end
+    end
+    
+    -- Запасной поиск
+    for _, obj in pairs(game.ReplicatedStorage:GetDescendants()) do
+        if obj:IsA("StringValue") and (obj.Name:lower():find("ghost") or obj.Name:lower():find("type")) then
+            return "👻 " .. tostring(obj.Value)
+        end
+    end
+    
+    return "❌ Не найдено"
+end
+
+infoButton.MouseButton1Click:Connect(function()
+    infoButton.Text = getGhostInfo()
+    
+    task.wait(3)
+    infoButton.Text = "👻 Узнать призрака"
+end)
+
+-- Перетаскивание
+local dragging = false
+local dragStart, startPos
+
+infoButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = infoButton.Position
+    end
+end)
+
+infoButton.InputChanged:Connect(function(input)
+    if dragging and input.UserInputType == Enum.UserInputType.Touch then
+        local delta = input.Position - dragStart
+        infoButton.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + delta.X,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
