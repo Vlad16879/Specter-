@@ -1,139 +1,206 @@
 local player = game.Players.LocalPlayer
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local camera = workspace.CurrentCamera
 
 local screenGui = Instance.new("ScreenGui", player.PlayerGui)
-screenGui.Name = "Specter2Detector"
+screenGui.Name = "GhostESP"
 
--- Заголовок
-local title = Instance.new("TextLabel", screenGui)
-title.Size = UDim2.new(0, 220, 0, 30)
-title.Position = UDim2.new(0.5, -110, 0.05, 0)
-title.BackgroundTransparency = 1
-title.Text = "👻 SPECTER 2 DETECTOR"
-title.TextColor3 = Color3.new(1, 0.2, 0.2)
-title.Font = Enum.Font.GothamBold
-title.TextScaled = true
+-- Кнопка включения
+local toggleBtn = Instance.new("TextButton", screenGui)
+toggleBtn.Size = UDim2.new(0, 170, 0, 45)
+toggleBtn.Position = UDim2.new(0.5, -85, 0.05, 0)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+toggleBtn.TextColor3 = Color3.new(1, 0, 0)
+toggleBtn.Text = "👁️ ПОКАЗАТЬ ПРИЗРАКА"
+toggleBtn.TextScaled = true
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.BorderSizePixel = 0
 
--- Кнопка сканирования
-local scanButton = Instance.new("TextButton", screenGui)
-scanButton.Size = UDim2.new(0, 160, 0, 45)
-scanButton.Position = UDim2.new(0.5, -80, 0.1, 0)
-scanButton.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
-scanButton.TextColor3 = Color3.new(1, 0, 0)
-scanButton.Text = "🔍 СКАНИРОВАТЬ"
-scanButton.TextScaled = true
-scanButton.Font = Enum.Font.GothamBold
-scanButton.BorderSizePixel = 0
-
-local corner = Instance.new("UICorner", scanButton)
+local corner = Instance.new("UICorner", toggleBtn)
 corner.CornerRadius = UDim.new(0, 10)
 
--- Результат
-local resultLabel = Instance.new("TextLabel", screenGui)
-resultLabel.Size = UDim2.new(0, 240, 0, 55)
-resultLabel.Position = UDim2.new(0.5, -120, 0.17, 0)
-resultLabel.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
-resultLabel.TextColor3 = Color3.new(1, 0, 0)
-resultLabel.Text = ""
-resultLabel.TextScaled = true
-resultLabel.Font = Enum.Font.GothamBold
-resultLabel.BorderSizePixel = 0
+-- Статус
+local statusLabel = Instance.new("TextLabel", screenGui)
+statusLabel.Size = UDim2.new(0, 170, 0, 30)
+statusLabel.Position = UDim2.new(0.5, -85, 0.12, 0)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "ВЫКЛ"
+statusLabel.TextColor3 = Color3.new(1, 1, 1)
+statusLabel.Font = Enum.Font.GothamBold
+statusLabel.TextScaled = true
 
-local corner2 = Instance.new("UICorner", resultLabel)
-corner2.CornerRadius = UDim.new(0, 10)
+-- Линия (best)
+local beam = Instance.new("Beam")
+beam.Brightness = 10
+beam.Color = ColorSequence.new(Color3.fromRGB(255, 0, 0))
+beam.Width0 = 0.3
+beam.Width1 = 0.3
+beam.Texture = "rbxassetid://6965332993" -- гладкая текстура
+beam.Transparency = NumberSequence.new(0.3)
+beam.Enabled = false
+beam.Parent = workspace.Terrain
 
--- Функция поиска в Specter 2
-local function findGhost()
-    -- В Specter 2 призрак обычно в этих местах:
-    local places = {
-        game.ReplicatedStorage:FindFirstChild("CurrentGhost"),
-        game.ReplicatedStorage:FindFirstChild("Ghost"),
-        game.ReplicatedStorage:FindFirstChild("GhostData"),
-        game.ReplicatedStorage:FindFirstChild("GameData"),
-        game.Workspace:FindFirstChild("GhostInfo"),
-    }
-    
-    for _, place in pairs(places) do
-        if place then
-            -- Ищем Value внутри
-            if place:IsA("StringValue") or place:IsA("IntValue") then
-                return tostring(place.Value)
-            end
-            
-            -- Ищем дочерние Value
-            for _, child in pairs(place:GetChildren()) do
-                if child:IsA("StringValue") then
-                    return tostring(child.Value)
-                end
-            end
-            
-            -- Ищем дочерние папки
-            for _, child in pairs(place:GetDescendants()) do
-                if child:IsA("StringValue") and (child.Name:lower():find("name") or child.Name:lower():find("type") or child.Name:lower():find("ghost")) then
-                    return tostring(child.Value)
-                end
-            end
-        end
-    end
-    
-    -- Поиск по всем ModuleScript
-    for _, obj in pairs(game.ReplicatedStorage:GetDescendants()) do
-        if obj:IsA("ModuleScript") and obj.Name:lower():find("ghost") then
-            return "Найден модуль: " .. obj.Name
-        end
-    end
-    
-    return "Не найдено"
+-- Точки траектории
+local pathDots = {}
+local pathLines = {}
+local MAX_DOTS = 100
+
+local espEnabled = false
+local ghostModel = nil
+local ghostFound = false
+
+-- Создаём точку траектории
+local function createDot(position)
+    local dot = Instance.new("Part")
+    dot.Size = Vector3.new(0.3, 0.3, 0.3)
+    dot.Position = position
+    dot.Anchored = true
+    dot.CanCollide = false
+    dot.Material = Enum.Material.Neon
+    dot.Color = Color3.fromRGB(255, 0, 0)
+    dot.Transparency = 0.5
+    dot.Parent = workspace
+    return dot
 end
 
-scanButton.MouseButton1Click:Connect(function()
-    resultLabel.Text = "⏳ Поиск..."
+-- Соединяем две точки линией
+local function createLine(from, to)
+    local mid = (from + to) / 2
+    local dist = (from - to).Magnitude
     
-    task.wait(0.2)
-    
-    local ghost = findGhost()
-    
-    if ghost ~= "Не найдено" then
-        resultLabel.Text = "👻 НАЙДЕНО: " .. ghost
-    else
-        -- Ищем вообще всё
-        local allValues = {}
-        for _, obj in pairs(game:GetDescendants()) do
-            if obj:IsA("StringValue") then
-                local path = obj:GetFullName():lower()
-                if path:find("ghost") or path:find("spect") or path:find("type") then
-                    table.insert(allValues, obj.Value)
-                end
+    local part = Instance.new("Part")
+    part.Size = Vector3.new(0.05, 0.05, dist)
+    part.CFrame = CFrame.new(mid, from)
+    part.Anchored = true
+    part.CanCollide = false
+    part.Color = Color3.fromRGB(255, 0, 0)
+    part.Transparency = 0.4
+    part.Material = Enum.Material.Neon
+    part.Parent = workspace
+    return part
+end
+
+-- Очистка траектории
+local function clearPath()
+    for _, obj in pairs(pathDots) do
+        obj:Destroy()
+    end
+    for _, obj in pairs(pathLines) do
+        obj:Destroy()
+    end
+    pathDots = {}
+    pathLines = {}
+end
+
+-- Поиск призрака
+local function findGhost()
+    for _, obj in pairs(workspace:GetDescendants()) do
+        if obj:IsA("Model") and obj:FindFirstChild("Humanoid") and obj ~= player.Character then
+            local humanoid = obj.Humanoid
+            if humanoid.Health > 0 then
+                return obj
             end
         end
-        
-        if #allValues > 0 then
-            resultLabel.Text = "👻 " .. tostring(allValues[1])
+    end
+    return nil
+end
+
+-- Обновление ESP
+local function updateESP()
+    if not espEnabled then return end
+    
+    -- Поиск призрака если не найден
+    if not ghostFound or not ghostModel or not ghostModel.Parent then
+        ghostModel = findGhost()
+        if ghostModel then
+            ghostFound = true
+            statusLabel.Text = "👻 НАЙДЕН!"
+            if beam then beam.Enabled = true end
         else
-            resultLabel.Text = "❌ Призрак не найден"
+            ghostFound = false
+            statusLabel.Text = "❌ НЕ НАЙДЕН"
+            if beam then beam.Enabled = false end
+            clearPath()
+            return
         end
     end
     
-    task.wait(5)
-    resultLabel.Text = ""
+    local hrp = ghostModel:FindFirstChild("HumanoidRootPart")
+    if not hrp then
+        ghostFound = false
+        return
+    end
+    
+    -- Линия от игрока до призрака
+    local playerHRP = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if playerHRP and beam then
+        beam.Attachment0 = Instance.new("Attachment", playerHRP)
+        beam.Attachment1 = Instance.new("Attachment", hrp)
+        beam.Enabled = true
+    end
+    
+    -- Добавляем точку траектории
+    if #pathDots == 0 or (hrp.Position - pathDots[#pathDots].Position).Magnitude > 1 then
+        table.insert(pathDots, createDot(hrp.Position))
+        
+        if #pathDots > 1 then
+            table.insert(pathLines, createLine(pathDots[#pathDots-1].Position, pathDots[#pathDots].Position))
+        end
+        
+        -- Удаляем старые точки
+        while #pathDots > MAX_DOTS do
+            pathDots[1]:Destroy()
+            table.remove(pathDots, 1)
+        end
+        while #pathLines > MAX_DOTS - 1 do
+            pathLines[1]:Destroy()
+            table.remove(pathLines, 1)
+        end
+    end
+end
+
+-- Включение/выключение
+toggleBtn.MouseButton1Click:Connect(function()
+    espEnabled = not espEnabled
+    
+    if espEnabled then
+        statusLabel.Text = "ВКЛ 🔴"
+        ghostFound = false
+        clearPath()
+        if beam then beam.Enabled = false end
+    else
+        statusLabel.Text = "ВЫКЛ"
+        ghostFound = false
+        ghostModel = nil
+        clearPath()
+        if beam then
+            beam.Enabled = false
+            if beam.Attachment0 then beam.Attachment0:Destroy() end
+            if beam.Attachment1 then beam.Attachment1:Destroy() end
+        end
+    end
 end)
+
+-- Постоянное обновление
+RunService.Heartbeat:Connect(updateESP)
 
 -- Перетаскивание кнопки
 local dragging = false
 local dragStart, startPos
 
-scanButton.InputBegan:Connect(function(input)
+toggleBtn.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
         dragStart = input.Position
-        startPos = scanButton.Position
+        startPos = toggleBtn.Position
     end
 end)
 
 UserInputService.InputChanged:Connect(function(input)
     if dragging and input.UserInputType == Enum.UserInputType.Touch then
         local delta = input.Position - dragStart
-        scanButton.Position = UDim2.new(
+        toggleBtn.Position = UDim2.new(
             startPos.X.Scale, startPos.X.Offset + delta.X,
             startPos.Y.Scale, startPos.Y.Offset + delta.Y
         )
